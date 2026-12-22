@@ -1,3 +1,4 @@
+
 name: CI/CD - Security Scanning and ECS Deployment
 
 on:
@@ -108,26 +109,63 @@ jobs:
         id: ecr-login
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build Docker image
-        id: build-image
+      - name: Set Docker image URI
+        id: image
         run: |
           IMAGE_URI="${{ steps.ecr-login.outputs.registry }}/${ECR_REPOSITORY}:${GITHUB_SHA}"
-          docker build -t "$IMAGE_URI" .
           echo "IMAGE_URI=$IMAGE_URI" >> "$GITHUB_ENV"
           echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether image tag already exists
+        id: image-check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$GITHUB_SHA" \
+            --region "$AWS_REGION" \
+            >/dev/null 2>ecr-error.log; then
+
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Image already exists in ECR."
+
+          elif grep -q "ImageNotFoundException" ecr-error.log; then
+
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Image does not exist. A new image will be built."
+
+          else
+            cat ecr-error.log
+            echo "ECR lookup failed. Stopping deployment."
+            exit 1
+          fi
+
+      - name: Pull existing immutable image
+        if: steps.image-check.outputs.exists == 'true'
+        run: |
+          docker pull "$IMAGE_URI"
+
+      - name: Build Docker image
+        if: steps.image-check.outputs.exists == 'false'
+        run: |
+          docker build -t "$IMAGE_URI" .
 
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
-          image-ref: ${{ steps.build-image.outputs.image_uri }}
+          image-ref: ${{ steps.image.outputs.image_uri }}
           scanners: vuln,secret
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
 
       - name: Push image to Amazon ECR
-        run: docker push "$IMAGE_URI"
+        if: steps.image-check.outputs.exists == 'false'
+        run: |
+          docker push "$IMAGE_URI"
 
       - name: Prepare ECS task definition
         run: |
