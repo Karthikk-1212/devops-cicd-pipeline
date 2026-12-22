@@ -1,6 +1,6 @@
 output "ecr_repository_url" {
-  description = "ECR repository URL"
-  value       = aws_ecr_repository.app.repository_url
+  description = "KMS-encrypted ECR repository URL"
+  value       = aws_ecr_repository.app_kms.repository_url
 }
 
 output "alb_dns_name" {

@@ -1,8 +1,9 @@
 resource "aws_ecs_service" "app" {
+  #checkov:skip=CKV_AWS_333:Public IP avoids NAT Gateway costs in this lab; the task security group allows application ingress only from the ALB.
   name            = "${var.project_name}-service"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.app.arn
-  desired_count   = 0
+  desired_count   = 1
   launch_type     = "FARGATE"
 
   network_configuration {

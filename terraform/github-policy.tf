@@ -7,11 +7,9 @@ resource "aws_iam_role_policy" "github_actions_deploy" {
 
     Statement = [
       {
-        Sid    = "ECRAuthentication"
-        Effect = "Allow"
-        Action = [
-          "ecr:GetAuthorizationToken"
-        ]
+        Sid      = "ECRAuthentication"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
         Resource = "*"
       },
       {
@@ -25,18 +23,31 @@ resource "aws_iam_role_policy" "github_actions_deploy" {
           "ecr:UploadLayerPart",
           "ecr:DescribeImages"
         ]
-        Resource = aws_ecr_repository.app.arn
+        Resource = aws_ecr_repository.app_kms.arn
       },
       {
-        Sid    = "ECSDeployment"
-        Effect = "Allow"
-        Action = [
-          "ecs:DescribeServices",
-          "ecs:DescribeTaskDefinition",
-          "ecs:RegisterTaskDefinition",
-          "ecs:UpdateService"
-        ]
+        Sid      = "ECSReadService"
+        Effect   = "Allow"
+        Action   = ["ecs:DescribeServices"]
+        Resource = aws_ecs_service.app.id
+      },
+      {
+        Sid      = "ECSReadTaskDefinition"
+        Effect   = "Allow"
+        Action   = ["ecs:DescribeTaskDefinition"]
+        Resource = "${aws_ecs_task_definition.app.arn_without_revision}:*"
+      },
+      {
+        Sid      = "ECSRegisterTaskDefinition"
+        Effect   = "Allow"
+        Action   = ["ecs:RegisterTaskDefinition"]
         Resource = "*"
+      },
+      {
+        Sid      = "ECSUpdateService"
+        Effect   = "Allow"
+        Action   = ["ecs:UpdateService"]
+        Resource = aws_ecs_service.app.id
       },
       {
         Sid      = "PassECSTaskExecutionRole"
